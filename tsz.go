@@ -31,7 +31,8 @@ type Series struct {
 	tDelta uint32
 }
 
-// New series
+// New series starting at t0.
+// The first pushed timestamp must be less than 2^14 seconds after t0.
 func New(t0 uint32) *Series {
 	s := Series{
 		T0:      t0,
