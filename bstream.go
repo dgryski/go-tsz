@@ -1,8 +1,6 @@
 package tsz
 
 import (
-	"bytes"
-	"encoding/binary"
 	"io"
 )
 
@@ -181,25 +179,19 @@ func (b *bstream) readBits(nbits int) (uint64, error) {
 
 // MarshalBinary implements the encoding.BinaryMarshaler interface
 func (b *bstream) MarshalBinary() ([]byte, error) {
-	buf := new(bytes.Buffer)
-	err := binary.Write(buf, binary.BigEndian, b.count)
-	if err != nil {
-		return nil, err
-	}
-	err = binary.Write(buf, binary.BigEndian, b.stream)
-	if err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	buf := make([]byte, 1+len(b.stream))
+	buf[0] = b.count
+	copy(buf[1:], b.stream)
+	return buf, nil
 }
 
 // UnmarshalBinary implements the encoding.BinaryUnmarshaler interface
 func (b *bstream) UnmarshalBinary(bIn []byte) error {
-	buf := bytes.NewReader(bIn)
-	err := binary.Read(buf, binary.BigEndian, &b.count)
-	if err != nil {
-		return err
+	if len(bIn) == 0 {
+		return io.EOF
 	}
-	b.stream = make([]byte, buf.Len())
-	return binary.Read(buf, binary.BigEndian, &b.stream)
+	b.count = bIn[0]
+	b.stream = make([]byte, len(bIn)-1)
+	copy(b.stream, bIn[1:])
+	return nil
 }

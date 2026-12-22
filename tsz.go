@@ -7,8 +7,6 @@ http://www.vldb.org/pvldb/vol8/p1816-teller.pdf
 package tsz
 
 import (
-	"bytes"
-	"encoding/binary"
 	"io"
 	"math"
 	"math/bits"
@@ -344,65 +342,58 @@ func (it *Iter) Err() error {
 	return it.err
 }
 
-type errMarshal struct {
-	w   io.Writer
-	r   io.Reader
-	err error
+// seriesHeaderSize is the size of the fixed-width part of the serialized
+// series: T0 (4), leading (1), t (4), tDelta (4), trailing (1), val (8).
+// The bit stream follows it: count (1) and then the stream bytes.
+const seriesHeaderSize = 4 + 1 + 4 + 4 + 1 + 8
+
+func putUint32(b []byte, v uint32) {
+	_ = b[3]
+	b[0] = byte(v >> 24)
+	b[1] = byte(v >> 16)
+	b[2] = byte(v >> 8)
+	b[3] = byte(v)
 }
 
-func (em *errMarshal) write(t interface{}) {
-	if em.err != nil {
-		return
-	}
-	em.err = binary.Write(em.w, binary.BigEndian, t)
+func getUint32(b []byte) uint32 {
+	_ = b[3]
+	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 }
 
-func (em *errMarshal) read(t interface{}) {
-	if em.err != nil {
-		return
-	}
-	em.err = binary.Read(em.r, binary.BigEndian, t)
+func putUint64(b []byte, v uint64) {
+	putUint32(b[0:], uint32(v>>32))
+	putUint32(b[4:], uint32(v))
+}
+
+func getUint64(b []byte) uint64 {
+	return uint64(getUint32(b[0:]))<<32 | uint64(getUint32(b[4:]))
 }
 
 // MarshalBinary implements the encoding.BinaryMarshaler interface
 func (s *Series) MarshalBinary() ([]byte, error) {
-	buf := new(bytes.Buffer)
-	em := &errMarshal{w: buf}
-	em.write(s.T0)
-	em.write(s.leading)
-	em.write(s.t)
-	em.write(s.tDelta)
-	em.write(s.trailing)
-	em.write(s.val)
-	bStream, err := s.bw.MarshalBinary()
-	if err != nil {
-		return nil, err
-	}
-	em.write(bStream)
-	if em.err != nil {
-		return nil, em.err
-	}
-	return buf.Bytes(), nil
+	buf := make([]byte, seriesHeaderSize+1+len(s.bw.stream))
+	putUint32(buf[0:], s.T0)
+	buf[4] = s.leading
+	putUint32(buf[5:], s.t)
+	putUint32(buf[9:], s.tDelta)
+	buf[13] = s.trailing
+	putUint64(buf[14:], math.Float64bits(s.val))
+	buf[seriesHeaderSize] = s.bw.count
+	copy(buf[seriesHeaderSize+1:], s.bw.stream)
+	return buf, nil
 }
 
 // UnmarshalBinary implements the encoding.BinaryUnmarshaler interface
 func (s *Series) UnmarshalBinary(b []byte) error {
-	buf := bytes.NewReader(b)
-	em := &errMarshal{r: buf}
-	em.read(&s.T0)
-	em.read(&s.leading)
-	em.read(&s.t)
-	em.read(&s.tDelta)
-	em.read(&s.trailing)
-	em.read(&s.val)
-	outBuf := make([]byte, buf.Len())
-	em.read(outBuf)
-	err := s.bw.UnmarshalBinary(outBuf)
-	if err != nil {
-		return err
+	// Input too short for the header plus the bstream's count byte.
+	if len(b) < seriesHeaderSize+1 {
+		return io.EOF
 	}
-	if em.err != nil {
-		return em.err
-	}
-	return nil
+	s.T0 = getUint32(b[0:])
+	s.leading = b[4]
+	s.t = getUint32(b[5:])
+	s.tDelta = getUint32(b[9:])
+	s.trailing = b[13]
+	s.val = math.Float64frombits(getUint64(b[14:]))
+	return s.bw.UnmarshalBinary(b[seriesHeaderSize:])
 }
