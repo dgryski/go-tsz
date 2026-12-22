@@ -371,6 +371,8 @@ func getUint64(b []byte) uint64 {
 
 // MarshalBinary implements the encoding.BinaryMarshaler interface
 func (s *Series) MarshalBinary() ([]byte, error) {
+	s.Lock()
+	defer s.Unlock()
 	buf := make([]byte, seriesHeaderSize+1+len(s.bw.stream))
 	putUint32(buf[0:], s.T0)
 	buf[4] = s.leading
@@ -389,6 +391,8 @@ func (s *Series) UnmarshalBinary(b []byte) error {
 	if len(b) < seriesHeaderSize+1 {
 		return io.EOF
 	}
+	s.Lock()
+	defer s.Unlock()
 	s.T0 = getUint32(b[0:])
 	s.leading = b[4]
 	s.t = getUint32(b[5:])
