@@ -290,8 +290,8 @@ func (it *Iter) Next() bool {
 	if bit == zero {
 		// it.val = it.val
 	} else {
-		bit, itErr := it.br.readBit()
-		if itErr != nil {
+		bit, err := it.br.readBit()
+		if err != nil {
 			it.err = err
 			return false
 		}
