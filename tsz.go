@@ -69,7 +69,8 @@ func (s *Series) Finish() {
 	s.Unlock()
 }
 
-// Push a timestamp and value to the series
+// Push a timestamp and value to the series.
+// t must not be 0, since a zero timestamp marks a series with no points yet.
 func (s *Series) Push(t uint32, v float64) {
 	s.Lock()
 	defer s.Unlock()
