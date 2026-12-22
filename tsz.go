@@ -188,8 +188,9 @@ func bstreamIterator(br *bstream) (*Iter, error) {
 }
 
 // NewIterator for the series
+// The reader shifts bits out in place, so it works on a copy of b.
 func NewIterator(b []byte) (*Iter, error) {
-	return bstreamIterator(newBReader(b))
+	return bstreamIterator(newBReader(append([]byte(nil), b...)))
 }
 
 // Next iteration of the series iterator
